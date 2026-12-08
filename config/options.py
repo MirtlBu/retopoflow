@@ -301,7 +301,7 @@ class Options:
         'target alpha':                    1.00,
         'target hidden alpha':             1.0,
         'target alpha backface':           0.1,
-        'target cull backfaces':           False,
+        'target cull backfaces':           True,
 
         'target alpha poly':                  0.25,
         'target alpha poly selected':         0.75,
