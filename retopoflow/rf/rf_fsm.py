@@ -19,6 +19,7 @@ Created by Jonathan Denning, Jonathan Williamson, and Patrick Moore
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 '''
 
+import bpy
 import math
 import time
 import random
@@ -35,7 +36,7 @@ from ...addon_common.common.decorators import timed_call
 from ...addon_common.common.drawing import Cursors, DrawCallbacks, CC_DRAW, CC_2D_LINES
 from ...addon_common.common.fsm import FSM
 from ...addon_common.common.globals import Globals
-from ...addon_common.common.maths import Vec2D, Point2D, RelPoint2D, Direction2D
+from ...addon_common.common.maths import Vec2D, Point, Point2D, RelPoint2D, Direction2D
 from ...addon_common.common.profiler import profiler
 from ...addon_common.common.ui_core import UI_Element
 from ...addon_common.common.utils import normalize_triplequote, Dict
@@ -350,6 +351,21 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         if not self.ignore_ui_events:
             self.handle_auto_save()
 
+            # [fork] view shortcuts for keyboards without a numpad (Option/Alt + number)
+            for key, view in (
+                ('ALT+ONE',   'FRONT'), ('SHIFT+ALT+ONE',   'BACK'),
+                ('ALT+THREE', 'RIGHT'), ('SHIFT+ALT+THREE', 'LEFT'),
+                ('ALT+SEVEN', 'TOP'),   ('SHIFT+ALT+SEVEN', 'BOTTOM'),
+            ):
+                if self.actions.pressed(key):
+                    with self.context.temp_override(area=self.actions.area, region=self.actions.region):
+                        bpy.ops.view3d.view_axis(type=view)
+                    return
+            if self.actions.pressed('ALT+FIVE'):
+                with self.context.temp_override(area=self.actions.area, region=self.actions.region):
+                    bpy.ops.view3d.view_persportho()
+                return
+
             if self.actions.pressed('rotate'):
                 return 'rotate selected'
 
@@ -530,12 +546,15 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         opts['mouselast'] = self.actions.mouse
         opts['mousedown'] = self.actions.mouse
         opts['lasttime'] = 0
+        # [fork] remember original positions for flattening (S, then X/Y/Z)
+        opts['start_cos'] = [(bmv, Point(bmv.co)) for bmv in bmverts]
+        opts['axis'] = None
         self.scale_selected_opts = opts
         self.undo_push('scale')
 
         statusbar = self.substitute_keymaps('{{confirm}} Confirm\t{{cancel}} Cancel', wrap='', pre='', post=':', separator='/', onlyfirst=2)
         statusbar = statusbar.replace('\t', '    ')
-        self.context.workspace.status_text_set(f'Scaling selected: {statusbar}')
+        self.context.workspace.status_text_set(f'Scaling selected: {statusbar}    X/Y/Z: Flatten along axis')
 
         self.fast_update_timer.start()
         self.split_target_visualization_selected()
@@ -555,6 +574,15 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
             self.actions.unuse(opts['move_done_released'], ignoremods=True, ignoremulti=True)
             return 'main'
 
+        # [fork] press X, Y or Z while scaling to flatten the selection along that world axis
+        for axis, key in enumerate('XYZ'):
+            if self.actions.pressed(key):
+                opts['axis'] = axis
+                self.flatten_selected(axis)
+                return
+        # after flattening, mouse movement no longer scales
+        if opts['axis'] is not None: return
+
         if (self.actions.mouse - opts['mouselast']).length == 0: return
         if time.time() < opts['lasttime'] + 0.05: return
         opts['mouselast'] = self.actions.mouse
@@ -571,6 +599,31 @@ class RetopoFlow_FSM(CookieCutter): # CookieCutter must be here in order to over
         self.update_verts_faces(v for v,_ in opts['bmverts'])
         self.dirty()
         tag_redraw_all('scale mouse move')
+
+    # [fork] flatten selected verts along an axis and keep them on the source surface
+    def flatten_selected(self, axis, iterations=50):
+        # Give all selected verts the same world coordinate on `axis` (their average),
+        # while keeping them as close to the source surface as possible
+        start_cos = [(bmv, co) for bmv, co in self.scale_selected_opts['start_cos'] if bmv.is_valid]
+        if not start_cos: return
+        value = sum(co[axis] for _, co in start_cos) / len(start_cos)
+
+        def to_plane(p):
+            return Point([value if i == axis else p[i] for i in range(3)])
+
+        for bmv, co in start_cos:
+            point, normal = to_plane(co), None
+            # alternate between snapping to source and returning to the plane
+            for _ in range(iterations):
+                snapped, normal, _, _ = self.nearest_sources_Point(point)
+                if snapped is None: break
+                point = to_plane(snapped)
+            bmv.co = point
+            if normal is not None: bmv.normal = normal
+
+        self.update_verts_faces(bmv for bmv, _ in start_cos)
+        self.dirty()
+        tag_redraw_all('flatten selected')
 
     @DrawCallbacks.on_draw('post2d')
     @FSM.onlyinstate('scale selected')

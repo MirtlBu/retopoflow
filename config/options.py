@@ -294,14 +294,16 @@ class Options:
         'show pinned':                     True,       # visualize pinned geometry
         'show seam':                       True,
 
-        'target vert size':                4.0,
-        'target edge size':                1.0,
+        # [fork] brighter, wireframe-like target mesh: vert size, edge size,
+        # hidden alpha, and poly / line / point alpha defaults were changed
+        'target vert size':                8.0,
+        'target edge size':                2.0,
         'target alpha':                    1.00,
-        'target hidden alpha':             0.2,
+        'target hidden alpha':             1.0,
         'target alpha backface':           0.1,
         'target cull backfaces':           False,
 
-        'target alpha poly':                  0.65,
+        'target alpha poly':                  0.25,
         'target alpha poly selected':         0.75,
         'target alpha poly warning':          0.25,
         'target alpha poly pinned':           0.75,
@@ -312,7 +314,7 @@ class Options:
         'target alpha poly mirror pinned':    0.25,
         'target alpha poly mirror seam':      0.25,
 
-        'target alpha line':                  0.10,
+        'target alpha line':                  1.00,
         'target alpha line selected':         1.00,
         'target alpha line warning':          0.75,
         'target alpha line pinned':           0.75,
@@ -323,7 +325,7 @@ class Options:
         'target alpha line mirror pinned':    0.15,
         'target alpha line mirror seam':      0.15,
 
-        'target alpha point':                 0.25,
+        'target alpha point':                 1.00,
         'target alpha point selected':        1.00,
         'target alpha point warning':         0.75,
         'target alpha point pinned':          0.95,
